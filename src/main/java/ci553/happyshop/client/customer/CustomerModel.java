@@ -48,48 +48,53 @@ public class CustomerModel {
     }
 
     //SELECT productID, description, image, unitPrice,inStock quantity
-    void search(){
-        String productId = cusView.tfId.getText().trim();
-        if(!productId.isEmpty()){
-            searchResult = databaseRW.searchProductById(productId); //search database
-            if(searchResult != null && searchResult.getStockQuantity()>0){
-                double unitPrice = searchResult.getUnitPrice();
-                String description = searchResult.getProductDescription();
-                int stock = searchResult.getStockQuantity();
+    void search() {
+        // Read what the user typed in the unified search box
+        String keyword = cusView.tfSearch.getText().trim();
+        ArrayList<Product> results = new ArrayList<>();
 
-                String baseInfo = String.format("Product_Id: %s\n%s,\nPrice: £%.2f", productId, description, unitPrice);
-                String quantityInfo = stock < 100 ? String.format("\n%d units left.", stock) : "";
-                searchResultProductText = baseInfo + quantityInfo;
-                System.out.println(searchResultProductText);
-            }
-            else{
-                searchResult =null;
-                searchResultProductText = "No Product was found with ID " + productId;
-                System.out.println("No Product was found with ID " + productId);
-            }
-        }else{
-            searchResult =null;
-            searchResultProductText = "Please type ProductID";
-            System.out.println("Please type ProductID.");
+        if (keyword.isEmpty()) {
+            searchResultProductText = "Please type a product ID or keyword";
         }
-        updateView();
+        else {
+            // The database decides ID vs keyword (it checks both and keeps any match)
+            results = databaseRW.searchProducts(keyword);
+
+            // Customers shouldn't see sold-out items
+            results.removeIf(p -> p.getStockQuantity() <= 0);
+
+            searchResultProductText = results.isEmpty()
+                    ? "No products found for \"" + keyword + "\""
+                    : results.size() + " products found. Select one to add.";
+        }
+
+        searchResult = null;                  // nothing is "chosen" until the user clicks a row
+        cusView.updateSearchResults(results); // hand the list to the view
+        updateView();                         // refresh the status text
     }
 
-    void addToTrolley(){
-        if(searchResult != null){
-            // Add the selected product to the trolley.
-            // Currently this simply appends the product to the end of the list.
-            // TODO: Improve the organisation of the trolley (see class Trolley).
-            trolley.addProduct(searchResult);
-            // Build a formatted string so the trolley contents can be displayed in the UI
+    void addToTrolley() {
+        // Ask the ListView which row is highlighted right now
+        Product selected = cusView.lvSearchResults.getSelectionModel().getSelectedItem();
+
+        if (selected != null) {
+            // Add a COPY with quantity 1. Your plusOne/minusOne change orderedQuantity
+            // on the trolley's Product, so it must not be the same object as the one
+            // in the search list.
+            trolley.addProduct(new Product(
+                    selected.getProductId(),
+                    selected.getProductDescription(),
+                    selected.getProductImageName(),
+                    selected.getUnitPrice(),
+                    0, // orderedQuantity
+                    selected.getStockQuantity()));
             trolleyContentsText = ProductListFormatter.buildString(trolley.getProducts());
         }
-        else{
-            searchResultProductText = "Please search and get an available product before adding to trolley";
-            System.out.println("must search and get an available product before add to trolley");
+        else {
+            searchResultProductText = "Please select a product from the list first";
         }
-        receiptContentsText =""; // Clear receipt to switch back to trolleyPage (receipt shows only when not empty)
-        updateView();
+        receiptContentsText = ""; // switch back to the trolley page if a receipt was showing
+        updateView(); // this also calls cusView.updateTrolleyRows(...)
     }
 
     public void checkOut()  {
@@ -161,7 +166,8 @@ public class CustomerModel {
             if (grouped.containsKey(id)) {
                 Product existing = grouped.get(id);
                 existing.setOrderedQuantity(existing.getOrderedQuantity() + p.getOrderedQuantity());
-            } else {
+            }
+            else {
                 // Make a shallow copy to avoid modifying the original
                 grouped.put(id,new Product(p.getProductId(),p.getProductDescription(),
                         p.getProductImageName(),p.getUnitPrice(),p.getOrderedQuantity(),p.getStockQuantity()));
@@ -188,7 +194,7 @@ public class CustomerModel {
             searchResultImageName = imageFullPath.toUri().toString(); //get the image full Uri then convert to String
             System.out.println("Image absolute path: " + imageFullPath); // Debugging to ensure path is correct
         }
-        else{
+        else {
             searchResultImageName = "imageHolder.jpg";
         }
         cusView.update(searchResultImageName, searchResultProductText, trolleyContentsText, receiptContentsText);
@@ -223,7 +229,8 @@ public class CustomerModel {
             if (p.getProductId().equals(productId)) {
                 if (p.getOrderedQuantity() > 1) {
                     p.addOrderedQuantity(-1);   // one fewer
-                } else {
+                }
+                else {
                     list.remove(i);             // last one, so remove the row
                 }
                 break;
