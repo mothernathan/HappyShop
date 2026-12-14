@@ -16,6 +16,14 @@ import javafx.scene.shape.Line;
 import javafx.stage.Stage;
 import ci553.happyshop.catalogue.Product;
 import java.util.ArrayList;
+
+import ci553.happyshop.catalogue.Product;
+import ci553.happyshop.utility.StorageLocation;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
 /**
  * The CustomerView is separated into two sections by a line :
  *
@@ -39,6 +47,11 @@ public class CustomerView  {
     TextField tfKeyword; // part of the product description
                          // for user input on the search page.
                          // Optional extension: made accessible so it can be accessed by CustomerModel
+
+    TextField tfSearch; // replacement for tfID and tfKeyword
+    private ObservableList<Product> searchResultsCopy; //Allows the list to be updated by watching ListView
+    ListView<Product> lvSearchResults; //The list that the customer and scroll for results
+
 
     //four UI controls needs updating when program going on
     private ImageView ivProduct; //image area in searchPage
@@ -80,44 +93,72 @@ public class CustomerView  {
         Label laPageTitle = new Label("🔍 Browse & Search Products 🔍");
         laPageTitle.setStyle(UIStyle.labelTitleStyle);
 
-        Label laId = new Label("ID:" + " ".repeat(11));
-        laId.setStyle(UIStyle.labelStyle);
-        tfId = new TextField();
-        tfId.setPromptText("eg. 0001");
-        tfId.setStyle(UIStyle.customerTextFieldStyle);
+        // --- ONE search box (replaces the ID box and the keyword box) ---
+        Label laSearch = new Label("Search:");
+        laSearch.setStyle(UIStyle.labelStyle);
+        tfSearch = new TextField();
+        tfSearch.setPromptText("Product ID or keyword");
+        tfSearch.setStyle(UIStyle.customerTextFieldStyle);
+        // Pressing Enter does the same as clicking the Search button
+        tfSearch.setOnAction(e -> cusController.doAction("Search"));
+        HBox hbSearch = new HBox(10, laSearch, tfSearch);
 
-        HBox hbId = new HBox(10, laId, tfId);
-
-        Label laKeyword = new Label("Keyword:");
-        laKeyword.setStyle(UIStyle.labelStyle);
-        tfKeyword = new TextField();
-        tfKeyword.setPromptText("Part of pro_desc (opt task)");
-        tfKeyword.setStyle(UIStyle.customerTextFieldStyle);
-        HBox hbName = new HBox(10, laKeyword, tfKeyword);
-
-        Label laPlaceHolder = new Label(  " ".repeat(15)); //create left-side spacing so that this HBox aligns with others in the layout.
+        Label laPlaceHolder = new Label(" ".repeat(15));
         Button btnSearch = new Button("Search");
         btnSearch.setStyle(UIStyle.buttonStyle);
         btnSearch.setOnAction(this::buttonClicked);
         Button btnAddToTrolley = new Button("Add to Trolley");
         btnAddToTrolley.setStyle(UIStyle.buttonStyle);
         btnAddToTrolley.setOnAction(this::buttonClicked);
-        HBox hbBtns = new HBox(10, laPlaceHolder,btnSearch, btnAddToTrolley);
+        HBox hbBtns = new HBox(10, laPlaceHolder, btnSearch, btnAddToTrolley);
 
+        // --- The scrolling results list ---
+        // 1. The "tray": an observable list. Change it and the ListView redraws itself.
+        searchResultsCopy = FXCollections.observableArrayList();
+        // 2. The ListView watches the tray. It has a scrollbar built in.
+        lvSearchResults = new ListView<>(searchResultsCopy);
+        lvSearchResults.setPrefHeight(180);
+        lvSearchResults.setFixedCellSize(50);
+        // 3. The cell factory only controls how EACH ROW LOOKS (image + text)
+        lvSearchResults.setCellFactory(param -> new ListCell<Product>() {
+            @Override
+            protected void updateItem(Product product, boolean empty) {
+                super.updateItem(product, empty);   // always call super first
+                if (empty || product == null) {
+                    setGraphic(null);               // blank row
+                } else {
+                    Path imagePath = Paths.get(StorageLocation.imageFolder
+                            + product.getProductImageName()).toAbsolutePath();
+                    ImageView iv;
+                    try {
+                        iv = new ImageView(new Image(imagePath.toUri().toString(), 50, 45, true, true));
+                    } catch (Exception e) {
+                        iv = new ImageView(new Image("imageHolder.jpg", 50, 45, true, true));
+                    }
+                    Label text = new Label(String.format("%s  %s  £%.2f",
+                            product.getProductId(),
+                            product.getProductDescription(),
+                            product.getUnitPrice()));
+                    setGraphic(new HBox(10, iv, text));
+                }
+            }
+        });
+
+        // Status text (e.g. "3 products found") stays in this row. The image beside it is now just the placeholder
         ivProduct = new ImageView("imageHolder.jpg");
         ivProduct.setFitHeight(60);
         ivProduct.setFitWidth(60);
-        ivProduct.setPreserveRatio(true); // Image keeps its original shape and fits inside 60×60
-        ivProduct.setSmooth(true); //make it smooth and nice-looking
+        ivProduct.setPreserveRatio(true);
+        ivProduct.setSmooth(true);
 
         lbProductText = new Label("Thank you for shopping with us.");
         lbProductText.setWrapText(true);
-        lbProductText.setMinHeight(Label.USE_PREF_SIZE);  // Allow auto-resize
+        lbProductText.setMinHeight(Label.USE_PREF_SIZE);
         lbProductText.setStyle(UIStyle.labelMulLineStyle);
         HBox hbSearchResult = new HBox(5, ivProduct, lbProductText);
         hbSearchResult.setAlignment(Pos.CENTER_LEFT);
 
-        VBox vbSearchPage = new VBox(15, laPageTitle, hbId, hbName, hbBtns, hbSearchResult);
+        VBox vbSearchPage = new VBox(15, laPageTitle, hbSearch, hbBtns, lvSearchResults, hbSearchResult);
         vbSearchPage.setPrefWidth(COLUMN_WIDTH);
         vbSearchPage.setAlignment(Pos.TOP_CENTER);
         vbSearchPage.setStyle("-fx-padding: 15px;");
@@ -238,5 +279,12 @@ public class CustomerView  {
             vbTrolleyRows.getChildren().add(new HBox(8, lbl, minus, plus));
         }
         lbTotal.setText(String.format("Total: £%.2f", total));
+    }
+
+    // Called by the model after a search.
+    // setAll = clear the tray and add the new products in one step.
+    // The ListView notices and redraws itself.
+    void updateSearchResults(ArrayList<Product> results) {
+        searchResultsCopy.setAll(results);
     }
 }
